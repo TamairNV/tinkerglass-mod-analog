@@ -485,7 +485,8 @@ static void n3_fix_antennas_schema(void)
             if (o + 128 >= sizeof out) { complete = 0; break; }
             const char *nl = strchr(line, '\n');
             const size_t len = nl ? (size_t)(nl - line) : strlen(line);
-            if (len > 18 && !strncmp(line, "enum\tanalog\tantennas\t", 19)) {
+            static const char ant[] = "enum\tanalog\tantennas\t";
+            if (len >= sizeof ant - 1 && !strncmp(line, ant, sizeof ant - 1)) {
                 const char *rep = "enum\tanalog\tantennas\tTwo combined\tAntennas\tBest one|Two combined\n";
                 const size_t rl = strlen(rep);
                 if (len + 1 != rl || strncmp(line, rep, rl - 1)) changed = 1;

@@ -36,7 +36,7 @@
 #endif
 #define POLL_MS     SERVICE_MS(100)
 #if TG_TUNE_LAYOUT == 2
-#define QUIT_MS     SERVICE_MS(5000)    /* N3: give DVR stop/mux time before killing the view */
+#define QUIT_MS     SERVICE_MS(4000)    /* N3: DVR stop/mux time; stays under the launcher's 5 s reap */
 #else
 #define QUIT_MS     SERVICE_MS(900)     /* for a child to stop by itself; tgd gives us 3 s in all */
 #endif

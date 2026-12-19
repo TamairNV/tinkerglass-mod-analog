@@ -182,7 +182,7 @@ static void cond_wait_ms(unsigned ms)
 
 int dvr_active(void) { return __atomic_load_n(&g_active, __ATOMIC_ACQUIRE); }
 
-void dvr_cleanup(void) { unlink(DVR_LOCAL "/hw_live.h264"); }
+void dvr_cleanup(void) { unlink(DVR_LOCAL "/hw_live.h264"); unlink(DVR_CMD); }
 
 void dvr_status(int *recording, unsigned *secs, unsigned *frames, char *file, size_t file_n, int *err)
 {

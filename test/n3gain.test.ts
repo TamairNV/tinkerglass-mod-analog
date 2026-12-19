@@ -13,7 +13,7 @@ const DIR = resolve(dirname(fileURLToPath(import.meta.url)));
 const BIN = mkdtempSync(join(tmpdir(), "tg-n3gain-"));
 
 before(() => {
-  execFileSync("cc", ["-O2", "-Wall", "-Wextra", "-std=gnu11", "-o", join(BIN, "n3gain_test"), join(DIR, "n3gain_test.c")], { stdio: "inherit" });
+  execFileSync("cc", ["-O2", "-Wall", "-Wextra", "-std=gnu11", "-o", join(BIN, "n3gain_test"), join(DIR, "n3gain_test.c"), "-lm"], { stdio: "inherit" });
 });
 after(() => rmSync(BIN, { recursive: true, force: true }));
 

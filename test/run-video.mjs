@@ -24,7 +24,7 @@ if (args[0] === "--replay" && args.length > 1) {
     rmSync(scratch, { recursive: true, force: true });
   }
 } else if (!args.length) {
-  const names = ["awake", "colour", "despike", "dvr_store", "fm8", "offset", "pace", "picture", "replay", "settings", "sync", "torn", "video"];
+  const names = ["awake", "colour", "despike", "dvr_store", "fm8", "n3gain", "offset", "pace", "picture", "replay", "settings", "sync", "torn", "video"];
   if (!["darwin", "linux"].includes(process.platform)) throw new Error("Run on macOS or Linux");
   if (run("cc", ["--version"]))
     run(process.execPath, ["--test", "--import=" + join(dir, "../../../host/leftovers.ts"),

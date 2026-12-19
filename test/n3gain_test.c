@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../hook/n3gain.h"
+#include "../view/signal_n3.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -59,6 +60,17 @@ int main(void)
     CHECK(!n3gain_is_full_template(prev, 0, 0x297cu));
     prev[3] = 0x217eu;
     CHECK(!n3gain_is_full_template(prev, 1, 0x297cu));
+
+    /* N3 signal meter (analog-n3 compute_rssi_dbm): CH1 table index, CH0 attenuation, clamps */
+    CHECK(n3_signal_dbm(405, -19, 0) == -42);
+    CHECK(n3_signal_dbm(405, -19, 200) == -22);
+    CHECK(n3_signal_dbm(405, 0, 0) == -54);
+    CHECK(n3_signal_dbm(405, 20, 0) == -59);
+    CHECK(n3_signal_dbm(1, 20, 0) == -110);
+    CHECK(n3_signal_dbm(0, 20, 0) == -110);
+    CHECK(n3_signal_dbm(65535, -40, 600) == -20);
+    CHECK(n3_signal_dbm(1, 20, -300) == -115);
+    CHECK(n3_signal_dbm(300, 10, 50) == -57);
 
     if (fails) { printf("%d check(s) failed\n", fails); return 1; }
     printf("n3gain: all checks passed\n");

@@ -184,13 +184,13 @@ int dvr_active(void) { return __atomic_load_n(&g_active, __ATOMIC_ACQUIRE); }
 
 void dvr_cleanup(void) { unlink(DVR_LOCAL "/hw_live.h264"); }
 
-void dvr_status(int *recording, unsigned *secs, unsigned *frames, const char **file, int *err)
+void dvr_status(int *recording, unsigned *secs, unsigned *frames, char *file, size_t file_n, int *err)
 {
     pthread_mutex_lock(&mu);
     if (recording) *recording = g_active;
     if (secs) { const uint64_t t = now_us(); *secs = (g_active && g_start_us && t > g_start_us) ? (unsigned)((t - g_start_us) / 1000000u) : 0; }
     if (frames) *frames = g_nframes;
-    if (file) *file = g_out;
+    if (file && file_n) snprintf(file, file_n, "%s", g_out);
     if (err) *err = g_err;
     pthread_mutex_unlock(&mu);
 }
@@ -400,7 +400,9 @@ static void media_stop(int *err, char *errmsg, size_t en)
     close(ifd);
     if (muxed > 0u) {
         unlink(g_h264);
+        pthread_mutex_lock(&mu);
         snprintf(g_out, sizeof g_out, "%s", path);
+        pthread_mutex_unlock(&mu);
     } else {
         unlink(path);
         unlink(g_h264);       /* a failed mux must not leave the spool filling the partition */

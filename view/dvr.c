@@ -369,9 +369,12 @@ static void media_stop(int *err, char *errmsg, size_t en)
         g_pid = -1;
     }
     unlink(g_fifo);
+    pthread_mutex_lock(&mu);
     const uint32_t nf = g_nframes;
+    const uint64_t start_us = g_start_us;
+    pthread_mutex_unlock(&mu);
     const uint64_t t = now_us();
-    const uint64_t dt_us = t > g_start_us ? t - g_start_us : 1000000u;
+    const uint64_t dt_us = t > start_us ? t - start_us : 1000000u;
     uint32_t fps = (nf > 4u && dt_us > 250000u) ? (uint32_t)(((uint64_t)nf * 1000000u + (dt_us >> 1)) / dt_us) : 60u;
     if (fps < 15u) fps = 15u;
     if (fps > 60u) fps = 60u;

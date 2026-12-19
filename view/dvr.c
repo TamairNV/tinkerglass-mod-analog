@@ -38,6 +38,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "../files_lock.h"
 #include "dvr_mp4.h"
 #include "tg_contract.h"
 #include "tg_analog_contract.h"
@@ -569,14 +570,16 @@ void dvr_toggle(void)
 
 void dvr_poll_command(void)
 {
-    const int fd = open(DVR_CMD, O_RDWR);
-    if (fd < 0) return;
-    if (flock(fd, LOCK_EX | LOCK_NB) != 0) { close(fd); return; }
+    /* same files.lock as every writer of the analog command files (cmd_append) */
+    const int lock = files_lock(DVR_CMD);
+    if (lock < 0) return;
+    const int fd = open(DVR_CMD, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) { close(lock); return; }
     char buf[512];
     const ssize_t n = read(fd, buf, sizeof buf - 1);
     unlink(DVR_CMD);
-    flock(fd, LOCK_UN);
     close(fd);
+    close(lock);
     if (n <= 0) return;
     buf[n] = 0;
     for (char *save = NULL, *l = strtok_r(buf, "\r\n", &save); l; l = strtok_r(NULL, "\r\n", &save)) {

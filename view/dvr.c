@@ -87,21 +87,40 @@ static int dir_probe(const char *d)
     return 1;
 }
 
+static int is_mount_point(const char *path)
+{
+    struct stat a, b;
+    char up[160];
+    if (stat(path, &a) != 0) return 0;
+    snprintf(up, sizeof up, "%s", path);
+    char *slash = strrchr(up, '/');
+    if (slash && slash != up) *slash = 0;
+    else snprintf(up, sizeof up, "/");
+    return stat(up, &b) == 0 && a.st_dev != b.st_dev;
+}
+
+/* Try a DCIM/AnalogN3 folder on a real mounted storage, then the storage root itself. Never
+ * mkdir a mount point such as /mnt/media_rw/sdcard0: with no card inserted that makes a fake
+ * directory in the /mnt tmpfs, where clips vanish on reboot. */
+static int try_storage(const char *root)
+{
+    if (!is_mount_point(root)) return 0;
+    char d[200];
+    snprintf(d, sizeof d, "%s/DCIM", root);
+    mkdir(d, 0775);
+    snprintf(d, sizeof d, "%s/DCIM/AnalogN3", root);
+    mkdir(d, 0775);
+    if (dir_probe(d)) { snprintf(g_dir, sizeof g_dir, "%s", d); return 1; }
+    if (dir_probe(root)) { snprintf(g_dir, sizeof g_dir, "%s", root); return 1; }
+    return 0;
+}
+
 static void pick_dir(void)
 {
     if (g_dir[0]) return;
-    static const char *const cands[] = {
-        "/mnt/media_rw/sdcard0/DCIM/AnalogN3",
-        "/mnt/media_rw/sdcard0/DCIM",
-        "/mnt/media_rw/sdcard0",
-        "/mnt/media_rw/emulated/DCIM/AnalogN3",
-        "/mnt/media_rw/emulated",
-        DVR_LOCAL
-    };
     mkdir(DVR_LOCAL, 0775);
-    for (unsigned i = 0; i < sizeof cands / sizeof *cands; i++) {
-        if (strcmp(cands[i], DVR_LOCAL) != 0) mkdir(cands[i], 0775);
-        if (dir_probe(cands[i])) { snprintf(g_dir, sizeof g_dir, "%s", cands[i]); break; }
+    if (!try_storage("/mnt/media_rw/sdcard0") && !try_storage("/mnt/media_rw/emulated")) {
+        if (dir_probe(DVR_LOCAL)) snprintf(g_dir, sizeof g_dir, "%s", DVR_LOCAL);
     }
     if (!g_dir[0]) snprintf(g_dir, sizeof g_dir, "%s", DVR_LOCAL);
     snprintf(g_fifo, sizeof g_fifo, "%s/hw_fifo.nv12", DVR_LOCAL);
@@ -253,6 +272,7 @@ void dvr_frame_commit(uint64_t t_us)
 static int media_start(int *err, char *errmsg, size_t n)
 {
     pick_dir();
+    if (!dir_probe(g_dir)) { g_dir[0] = 0; pick_dir(); }   /* card removed since pick_dir: fall back */
     mkdir(DVR_LOCAL, 0775);
     if (!make_room(DVR_LOCAL, DVR_RESERVE + DVR_HEADROOM)) {
         *err = 2; snprintf(errmsg, n, "low space"); return -1;
@@ -285,7 +305,6 @@ static int media_start(int *err, char *errmsg, size_t n)
         prctl(PR_SET_PDEATHSIG, SIGKILL);
         if (getppid() == 1) _exit(127);
         { struct sched_param sp = { 0 }; sched_setscheduler(0, SCHED_OTHER, &sp); }   /* never inherit RT */
-        setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -20);   /* high CFS weight, still preemptible */
         const int lf = open(g_log, O_WRONLY | O_CREAT | O_TRUNC, 0664);
         if (lf >= 0) { dup2(lf, 1); dup2(lf, 2); if (lf > 2) close(lf); }
         execl(VENC_BIN, "e3t_venc_test", "-b", g_cfg, (char *)NULL);
@@ -413,6 +432,7 @@ static void media_stop(int *err, char *errmsg, size_t en)
         snprintf(errmsg, en, "low space for mp4");
         return;
     }
+    if (!dir_probe(g_dir)) { snprintf(g_dir, sizeof g_dir, "%s", DVR_LOCAL); mkdir(DVR_LOCAL, 0775); }
     char path[260];
     const int ofd = open_clip(path, sizeof path);
     if (ofd < 0) { close(ifd); unlink(g_h264); *err = 1; snprintf(errmsg, en, "cannot create mp4"); return; }
@@ -440,7 +460,6 @@ static void *worker_run(void *arg)
 {
     (void)arg;
     pick_dir();
-    setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -20);   /* per-thread CFS weight; child resets/boosts too */
     uint64_t prev_t_us = 0;
     for (;;) {
         pthread_mutex_lock(&mu);
@@ -554,18 +573,20 @@ static void ensure_thread_locked(void)
             }
         }
     }
-    /* Keep the encoder child off the real-time scheduler. A FIFO worker made the encoder child (and its
-     * HAL threads) inherit RT priority; with the viewer's own FIFO threads that could leave all four cores
-     * to RT work and starve ADB/USB/kernel threads. The worker itself runs at FIFO 5 (one mostly-blocked RT
-     * thread) so the encoder is fed on time; the child explicitly resets to SCHED_OTHER before exec. */
+    /* Keep DVR below the picture pipeline: the scaler is FIFO 4 and the decoder/radio are 5-10. A worker
+     * at FIFO 5 used to wake on every pipe chunk and preempt the scaler, dropping the shown and recorded
+     * frame rate while recording. FIFO 3 still gets CPU whenever the scaler waits for lines, and the
+     * encoder child resets to SCHED_OTHER/nice 0 before exec so it cannot starve the stock UI either. */
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setinheritsched(&at, PTHREAD_EXPLICIT_SCHED);
     pthread_attr_setschedpolicy(&at, SCHED_FIFO);
-    { struct sched_param sp = { .sched_priority = 5 }; pthread_attr_setschedparam(&at, &sp); }
+    { struct sched_param sp = { .sched_priority = 3 }; pthread_attr_setschedparam(&at, &sp); }
     pthread_t th;
     /* joinable: dvr_shutdown joins it so a long clip's mux finishes before view exits */
-    if (pthread_create(&th, &at, worker_run, NULL) == 0) { g_thread = th; g_thread_started = 1; }
+    if (pthread_create(&th, &at, worker_run, NULL) == 0 || pthread_create(&th, NULL, worker_run, NULL) == 0) {
+        g_thread = th; g_thread_started = 1;
+    }
     pthread_attr_destroy(&at);
 }
 

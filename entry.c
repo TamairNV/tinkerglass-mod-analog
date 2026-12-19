@@ -544,8 +544,16 @@ static int g_coming;
  * Embedded Wizard objects are not thread-safe. Release only a hold we made, and only when DJI has
  * no other low-byte busy reason; clear stale ownership when analog ends outside BUSY. */
 static const tg_display_api *g_awake_disp;
-static volatile int g_awake_pending, g_awake_want;
+static volatile int g_awake_pending, g_awake_want, g_awake_held;
+static volatile long long g_awake_posted_ms;
 static int g_awake_ready, g_awake_warned;
+#define AWAKE_POST_STALE_MS 2000      /* a queued callback older than this is presumed lost with its UI */
+static long long awake_now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 static void *(*g_idle_get)(void *, void *);
 static void *g_idle_global, *g_idle_class;
 static int (*g_idle_state)(void *);
@@ -577,7 +585,7 @@ static void awake_try_init(void)
 static void awake_apply(void *arg)
 {
     (void)arg;
-    static int held, last_state = -1;
+    static int last_state = -1, last_warn = -1;
     const int on = __atomic_load_n(&g_awake_want, __ATOMIC_ACQUIRE);
     awake_try_init();
     if (g_awake_ready) {
@@ -594,16 +602,19 @@ static void awake_apply(void *arg)
                     const int after = g_idle_state(idle);
                     if (after == 3) {
                         if (state == 1) TG_LOG(H, TG_INFO, "N3 screensaver cleared (state 1 -> 3)");
-                        held = 1;
-                    } else {
+                        last_warn = -1;
+                        __atomic_store_n(&g_awake_held, 1, __ATOMIC_RELEASE);
+                    } else if (after != last_warn) {
+                        last_warn = after;
                         TG_LOG(H, TG_WARN, "N3 busy request left idle state %d", after);
                     }
                 }
                 /* state 3: already busy (keep our held flag if we set it); unknown/AWAY: do not guess */
-            } else if (held) {
+            } else if (__atomic_load_n(&g_awake_held, __ATOMIC_ACQUIRE)) {
                 const int why = g_idle_why(idle);
                 if (state == 3 && !(why & 0xff)) g_idle_leave(idle);
-                held = 0;                               /* stale ownership is cleared either way */
+                last_warn = -1;
+                __atomic_store_n(&g_awake_held, 0, __ATOMIC_RELEASE);   /* stale ownership is cleared either way */
             }
         }
     }
@@ -615,6 +626,17 @@ static void awake_step(int on)
     if (!g_awake_disp) g_awake_disp = H->service_get(TG_SERVICE_DISPLAY, 2);
     if (!g_awake_disp || !g_awake_disp->ui_post) return;
     __atomic_store_n(&g_awake_want, on, __ATOMIC_RELEASE);
+    /* While digital and not holding a busy reason there is nothing to do: no UI work. */
+    if (!on && !__atomic_load_n(&g_awake_held, __ATOMIC_ACQUIRE)) return;
+    const long long now = awake_now_ms();
+    if (__atomic_load_n(&g_awake_pending, __ATOMIC_ACQUIRE)) {
+        /* A callback lost with a restarted UI must not silence keep-awake: post again once it is old. */
+        if (now - __atomic_load_n(&g_awake_posted_ms, __ATOMIC_RELAXED) < AWAKE_POST_STALE_MS) return;
+        __atomic_store_n(&g_awake_posted_ms, now, __ATOMIC_RELAXED);
+        g_awake_disp->ui_post(awake_apply, NULL);
+        return;
+    }
+    __atomic_store_n(&g_awake_posted_ms, now, __ATOMIC_RELAXED);
     if (__atomic_exchange_n(&g_awake_pending, 1, __ATOMIC_ACQ_REL)) return;
     if (g_awake_disp->ui_post(awake_apply, NULL) < 0) __atomic_store_n(&g_awake_pending, 0, __ATOMIC_RELEASE);
 }

@@ -32,6 +32,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "tg_analog_contract.h"
 #include "tg_ui.h"
 #include "tg_request.h"
 #include "files_lock.h"
@@ -353,7 +354,7 @@ static void draw(tg_ui *ui, const state_t *s, int focus, const char *search_note
     if (s->has_status && s->link) snprintf(sig, sizeof sig, "%d", s->signal_db);
     else snprintf(sig, sizeof sig, "--");
     snprintf(cap, sizeof cap, s->has_status && s->link && s->standard[0] ? "SIGNAL · %s" : "SIGNAL", s->standard);
-    tile(ui, T_SIGNAL, 0, cap, sig, s->has_status && s->link ? "dB" : NULL, s->link ? C_VALUE : C_DIM, 0, 56, 0);
+    tile(ui, T_SIGNAL, 0, cap, sig, s->has_status && s->link ? (TG_TUNE_LAYOUT == 2 ? "dBm" : "dB") : NULL, s->link ? C_VALUE : C_DIM, 0, 56, 0);
     const int level = !s->link ? 0 : s->sync >= 90 ? 5 : s->sync >= 70 ? 4 : s->sync >= 45 ? 3 : s->sync >= 20 ? 2 : 1;
     bars(ui, tile_x(T_SIGNAL) + 16, BAR_Y + PAD + TILE_H - BARS_LIFT, level, col);
     tg_ui_present(ui);

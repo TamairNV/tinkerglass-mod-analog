@@ -496,7 +496,7 @@ static void *worker_run(void *arg)
                 const unsigned long long spool = file_size(g_h264);
                 if (same) need += spool;
                 int low = fs_free_bytes(DVR_LOCAL) < need;
-                if (low && same) { make_room(g_dir, need); low = fs_free_bytes(DVR_LOCAL) < need; }
+                if (low) { make_room(same ? g_dir : DVR_LOCAL, need); low = fs_free_bytes(DVR_LOCAL) < need; }
                 if (!same) {
                     /* the target filesystem must also hold the finished clip plus the reserve */
                     unsigned long long tneed = spool + DVR_RESERVE;

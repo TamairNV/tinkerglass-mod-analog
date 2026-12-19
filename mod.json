@@ -5,7 +5,7 @@
   "name": "Analog FPV",
   "version": "0.6.0",
   "summary": "Analog 5.8 GHz video, received by the goggles' own radio.",
-  "description": "Analog video via the goggles' own O4 radio, no receiver module. Combines all four antennas (maximum-ratio combining) for a steadier picture on weak links. Band search lists active channels. Adds ANALOG to the Select Aircraft menu. Stable: Goggles 3, firmware 01.00.1600 only.",
+  "description": "Analog video via the goggles' own O4 radio, no receiver module. Combines all four antennas (maximum-ratio combining) for a steadier picture on weak links. Band search lists active channels. Adds ANALOG to the Select Aircraft menu. Stable: Goggles 3, firmware 01.00.1600; Goggles N3, firmware 01.00.0900 (experimental).",
   "authors": [
     {
       "name": "MacieGx",

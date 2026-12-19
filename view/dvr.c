@@ -143,7 +143,10 @@ static int make_room(const char *dir, unsigned long long need)
             if (strncmp(n, "Analog_", 7) || l < 11 || strcmp(n + l - 4, ".mp4")) continue;
             snprintf(path, sizeof path, "%s/%s", dir, n);
             if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
-            if (!have || st.st_mtime < best.st_mtime || (st.st_mtime == best.st_mtime && strcmp(path, oldest) < 0)) {
+            if (!have || st.st_mtim.tv_sec < best.st_mtim.tv_sec ||
+                (st.st_mtim.tv_sec == best.st_mtim.tv_sec &&
+                 (st.st_mtim.tv_nsec < best.st_mtim.tv_nsec ||
+                  (st.st_mtim.tv_nsec == best.st_mtim.tv_nsec && strcmp(path, oldest) < 0)))) {
                 best = st;
                 snprintf(oldest, sizeof oldest, "%s", path);
                 have = 1;

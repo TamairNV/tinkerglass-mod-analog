@@ -383,6 +383,8 @@ static void field_grow(int lines) {
     memcpy(V.f->y[V.lines], D.out_y[V.lines], n * FIELD_W);
     for (int p = 0; p < 2; p++) memcpy(V.f->c[p][V.lines], D.out_c[p][V.lines], n * FIELD_W / 2);
     memcpy(V.f->noise + V.lines, D.line_noise + V.lines, (size_t)(lines - V.lines));
+    memcpy(V.f->tip + V.lines, D.tip_noise + V.lines, (size_t)(lines - V.lines));
+    memcpy(V.f->click[V.lines], D.click[V.lines], n * (FIELD_W / 8));
     V.lines = lines;
     pthread_mutex_lock(&P.mu);
     P.lines[V.slot] = lines; P.sent[V.slot] = V.sent;
@@ -930,10 +932,10 @@ static void flight_report(int mhz, uint64_t t, uint64_t start) {
     }
     single0 += one; pair0 += two;
     const double dsamp = r.packed > r0.packed ? (double)(r.packed - r0.packed) : 0;
-    flight_log("t=%.0f %d MHz bw=%s fields/s=%.1f frames/s=%.1f synced=%u%% noise=%.1f%% signal_db=%d gain=%d | lost: decoder %.2f%% ring %.2f%% "
+    flight_log("t=%.0f %d MHz bw=%s fields/s=%.1f frames/s=%.1f synced=%u%% noise=%.1f%% weak=%d signal_db=%d gain=%d | lost: decoder %.2f%% ring %.2f%% "
                "pauses %u (%.0f ms) | gain changes %u, restarts %u | hook %.1f cycles/sample (cp %.1f wall %.1f copy %.1f usb %.1f fit %.1f wait %.1f spin %.1f dma %.3f) waits/s=%.0f avail_max=%u ticks=%.0f cpt=%u chunks/s=%.2f ms/chunk=%.0f | pairs %u%% dup2=%u eq=%u/%u/%u w=%08x,%08x imm=%u/%u | ch0=%u/%x steps=%u pk=%u pg=%x rb=%04x |%s",
                (t - start) / 1e6, mhz, (g_flags & IQP_F_BW(15)) == IQP_F_BW(5) ? "20" : "10", f / s, (r.frames - r0.frames) / s, f ? (V.synced - synced0) * 100 / f : 0,
-               g_steps - steps0 ? (g_jumps - jumps0) * 100.0 / (g_steps - steps0) : 0, signal_db(pk, pk_gain), pk_gain,
+               g_steps - steps0 ? (g_jumps - jumps0) * 100.0 / (g_steps - steps0) : 0, D.wk, signal_db(pk, pk_gain), pk_gain,
                (g_lost - lost0) * 100.0 / rate, (r.ring_lost - r0.ring_lost) * 100.0 / rate, r.pauses - r0.pauses, (r.paused - r0.paused) * 1000.0 / RADIO_RATE,
                r.gains - r0.gains, r.restarts - r0.restarts,
                dsamp ? (double)(r.pack_cycles - r0.pack_cycles) / dsamp : 0,
@@ -1008,6 +1010,7 @@ int main(int argc, char **argv) {
     picture_init(g_width, g_height);
     fm_cvbs_init(&D, RADIO_RATE, 1);
     settings_apply(&set, &D.despike, &D.steady_black, &g_calm, &g_lowpass, &D.flywheel, &g_hold_lost);
+    D.no_weak = !set.weak_picture;
     if (screen_open(g_width, g_height, still_wanted) < 0) goto out;
     show_black();
     int h, v;
@@ -1085,6 +1088,7 @@ int main(int argc, char **argv) {
                 set = g_set_next;
                 __atomic_store_n(&g_set_read, 0, __ATOMIC_RELEASE);
                 settings_apply(&set, &D.despike, &D.steady_black, &g_calm, &g_lowpass, &D.flywheel, &g_hold_lost);
+                D.no_weak = !set.weak_picture;
             }
             later_call(LATER_READ, settings_fetch);
             if (!file && !fixed_flags && set.wide != wide) { flight_log("bandwidth set to %s MHz: the picture starts again", set.wide ? "20" : "10"); rc = VIEW_RESTART; break; }

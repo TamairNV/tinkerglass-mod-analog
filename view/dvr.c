@@ -298,7 +298,7 @@ static int media_start(int *err, char *errmsg, size_t n)
      * A 1 MiB pipe (granted when the kernel allows it) cuts the 48 x 64 KiB wakeups per 1080p frame. */
     signal(SIGPIPE, SIG_IGN);
     const int psz = fcntl(ffd, F_SETPIPE_SZ, 4 * 1024 * 1024);
-    g_pipe_sz = (uint32_t)(psz > 0 ? psz : fcntl(ffd, F_GETPIPE_SZ));
+    __atomic_store_n(&g_pipe_sz, (uint32_t)(psz > 0 ? psz : fcntl(ffd, F_GETPIPE_SZ)), __ATOMIC_RELAXED);
     g_ffd = ffd;
     g_pid = pid;
     return 0;
@@ -607,7 +607,9 @@ void dvr_shutdown(void)
 void dvr_debug(char *out, size_t n)
 {
     const uint32_t sub = __atomic_load_n(&g_st_sub, __ATOMIC_RELAXED), drop = __atomic_load_n(&g_st_drop, __ATOMIC_RELAXED);
-    const uint32_t done = __atomic_load_n(&g_done, __ATOMIC_RELAXED);
+    pthread_mutex_lock(&mu);
+    const uint32_t done = g_done;
+    pthread_mutex_unlock(&mu);
     const uint64_t wu = __atomic_load_n(&g_st_wr_us, __ATOMIC_RELAXED), wm = __atomic_load_n(&g_st_wr_max, __ATOMIC_RELAXED);
     const uint64_t wait = __atomic_load_n(&g_st_wait_us, __ATOMIC_RELAXED), waitm = __atomic_load_n(&g_st_wait_max, __ATOMIC_RELAXED);
     snprintf(out, n, "sub=%u drop=%u done=%u write_avg=%llu write_max=%llu wait_avg=%llu wait_max=%llu part=%u eagain=%u wrerr=%u pipe=%u",
@@ -615,5 +617,5 @@ void dvr_debug(char *out, size_t n)
              (unsigned long long)(done ? wu / done : 0), (unsigned long long)wm,
              (unsigned long long)(done ? wait / done : 0), (unsigned long long)waitm,
              __atomic_load_n(&g_st_part, __ATOMIC_RELAXED), __atomic_load_n(&g_st_eagain, __ATOMIC_RELAXED),
-             __atomic_load_n(&g_st_wrerr, __ATOMIC_RELAXED), g_pipe_sz);
+             __atomic_load_n(&g_st_wrerr, __ATOMIC_RELAXED), __atomic_load_n(&g_pipe_sz, __ATOMIC_RELAXED));
 }

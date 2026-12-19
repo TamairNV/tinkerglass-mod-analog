@@ -16,7 +16,7 @@
 static int fails;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, msg); fails++; } } while (0)
 
-static void touch(const char *dir, const char *name, time_t mtime, size_t size)
+static void touch_ns(const char *dir, const char *name, time_t mtime, long nsec, size_t size)
 {
     char path[512];
     snprintf(path, sizeof path, "%s/%s", dir, name);
@@ -32,8 +32,13 @@ static void touch(const char *dir, const char *name, time_t mtime, size_t size)
         }
     }
     close(fd);
-    struct timespec ts[2] = { { mtime, 0 }, { mtime, 0 } };
+    struct timespec ts[2] = { { mtime, nsec }, { mtime, nsec } };
     utimensat(AT_FDCWD, path, ts, 0);
+}
+
+static void touch(const char *dir, const char *name, time_t mtime, size_t size)
+{
+    touch_ns(dir, name, mtime, 0, size);
 }
 
 int main(void)
@@ -72,6 +77,17 @@ int main(void)
         CHECK(access(p, F_OK) == 0, "unrelated file kept");
         unlink(p);
     }
+
+    /* Oldest by nanosecond mtime wins even when its filename sorts later. */
+    touch_ns(dir, "Analog_0001.mp4", 500, 900, 16);
+    touch_ns(dir, "Analog_0002.mp4", 500, 100, 2 * 1024 * 1024);
+    const unsigned long long before = fs_free_bytes(dir);
+    CHECK(make_room(dir, before + 1) == 1, "freeing the old 2 MiB clip meets the target");
+    snprintf(p, sizeof p, "%s/Analog_0002.mp4", dir);
+    CHECK(access(p, F_OK) != 0, "older nanosecond clip removed");
+    snprintf(p, sizeof p, "%s/Analog_0001.mp4", dir);
+    CHECK(access(p, F_OK) == 0, "newer nanosecond clip kept");
+    unlink(p);
 
     /* open_clip takes the next free number and never clobbers an existing clip. */
     snprintf(g_dir, sizeof g_dir, "%s", dir);

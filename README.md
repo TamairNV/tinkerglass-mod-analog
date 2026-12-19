@@ -7,8 +7,10 @@ to solder: **ANALOG** is one more aircraft in the stock Select Aircraft menu.
 VTX ))) the goggles' O4 radio ─ receive hook ─USB─► analog_view ─ FM, NTSC/PAL ─► VIDEO0, below the stock UI
 ```
 
-Status: **stable**, Goggles 3 with firmware 01.00.1600 (build 38460) only. On anything else the mod changes
-nothing. Tested with one NTSC transmitter, on the bench and in flight. What was validated and what was not is in
+Status: **stable** on Goggles 3 with firmware 01.00.1600 (build 38460); **experimental** on Goggles N3 with
+firmware 01.00.0900 (build 29024, flat `/vendor` backend). On anything else the mod changes nothing. Tested with
+one NTSC transmitter, on the bench and in flight (Goggles 3); N3 validation status is tracked in the port notes.
+What was validated and what was not is in
 [docs/safety.md](https://github.com/tinkerglass-org/tinkerglass/blob/main/docs/safety.md).
 
 ## Using it

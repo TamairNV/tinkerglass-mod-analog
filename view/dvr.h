@@ -2,8 +2,8 @@
 /* dvr — N3 hardware H.264 DVR (e3t_venc_test + dvr_mp4.h muxer), ported from
  * analog-n3 sdr/s2_sdr_daemon.c (n3/openn3-port 0451979, TamairNV, GPL-3.0-or-later;
  * combined under AGPLv3 section 13). Frames come straight from the view scaler's
- * NV12 screen buffer, pillarboxed to 1920x1080. Clips go to
- * /data/tinkerglass/data/analog/dvr/Analog_NNNN.mp4 (dji_services cannot write /sdcard). */
+ * NV12 screen buffer, pillarboxed to 1920x1080. Clips go to the card when writable, else
+ * /data/tinkerglass/data/analog/dvr/Analog_NNNN.mp4, with free-space reserves and oldest-clip rotation. */
 #ifndef ANALOG_VIEW_DVR_H
 #define ANALOG_VIEW_DVR_H
 

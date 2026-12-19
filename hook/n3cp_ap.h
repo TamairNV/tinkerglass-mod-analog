@@ -43,6 +43,15 @@ static inline void n3cp_ap_set_seg(volatile n3cp_ctrl_t *c, uint32_t i, uint32_t
     if (i < N3CP_MAX_SEG) { c->seg[i][0] = n_samps; c->seg[i][1] = dc_a; c->seg[i][2] = dc_b; }
 }
 
+#if defined(__aarch64__)
+#define N3CP_DSB() __asm__ volatile("dsb sy\n\t" ::: "memory")
+#define N3CP_DMB() __asm__ volatile("dmb sy\n\t" ::: "memory")
+#else
+/* The host ABI test also builds on x86; the device is always aarch64. */
+#define N3CP_DSB() __sync_synchronize()
+#define N3CP_DMB() __sync_synchronize()
+#endif
+
 /** Queue a CP job: sets its fields and bumps req_seq (returns the new sequence number). */
 static inline uint32_t n3cp_ap_submit(volatile n3cp_ctrl_t *c, uint32_t op, uint32_t flags,
                                       uint32_t src, uint32_t dst, uint32_t n_samps, uint32_t n_seg, uint32_t seg_ma)
@@ -54,13 +63,13 @@ static inline uint32_t n3cp_ap_submit(volatile n3cp_ctrl_t *c, uint32_t op, uint
     c->n_samps = n_samps;
     c->n_seg = n_seg;
     c->seg_ma = n_seg ? seg_ma : 0u;
-    __asm__ volatile("dsb sy\n\t" ::: "memory");   /* fields visible before the CP sees req_seq */
+    N3CP_DSB();     /* fields visible before the CP sees req_seq */
     const uint32_t seq = c->req_seq + 1u;
     c->req_seq = seq;
     return seq;
 }
 
 static inline int n3cp_ap_done(const volatile n3cp_ctrl_t *c, uint32_t seq) { return c->done_seq == seq; }
-static inline void n3cp_ap_barrier(void) { __asm__ volatile("dmb sy\n\t" ::: "memory"); }
+static inline void n3cp_ap_barrier(void) { N3CP_DMB(); }
 
 #endif /* ANALOG_N3CP_AP_H */

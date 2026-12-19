@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -181,6 +182,8 @@ static void cond_wait_ms(unsigned ms)
 
 int dvr_active(void) { return __atomic_load_n(&g_active, __ATOMIC_ACQUIRE); }
 
+void dvr_cleanup(void) { unlink(DVR_LOCAL "/hw_live.h264"); }
+
 void dvr_status(int *recording, unsigned *secs, unsigned *frames, const char **file, int *err)
 {
     pthread_mutex_lock(&mu);
@@ -258,6 +261,9 @@ static int media_start(int *err, char *errmsg, size_t n)
     const pid_t pid = fork();
     if (pid < 0) { unlink(g_fifo); *err = 1; snprintf(errmsg, n, "fork"); return -1; }
     if (pid == 0) {
+        /* if the view dies or is killed, the hardware encoder must not stay behind writing the spool */
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        if (getppid() == 1) _exit(127);
         { struct sched_param sp = { 0 }; sched_setscheduler(0, SCHED_OTHER, &sp); }   /* never inherit RT */
         setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -20);   /* high CFS weight, still preemptible */
         const int lf = open(g_log, O_WRONLY | O_CREAT | O_TRUNC, 0664);

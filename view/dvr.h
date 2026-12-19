@@ -16,6 +16,7 @@
 #define DVR_HW_NV12_BYTES (DVR_HW_W * DVR_HW_H * 3u / 2u)
 
 int  dvr_active(void);                 /* recording now? */
+void dvr_cleanup(void);                /* remove a spool left by a killed view (call at view start) */
 void dvr_toggle(void);                 /* start if idle, stop (and save) if recording */
 void dvr_poll_command(void);           /* consume <analog dir>/record.cmd: "record-toggle" / "record on|off" */
 /* A cached 1920x1080 NV12 slot with the bars already filled (Y=16, UV=128). The scaler renders the analog

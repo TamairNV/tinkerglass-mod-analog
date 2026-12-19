@@ -517,11 +517,12 @@ static uint32_t g_flags;                /* the stream's, IQP_F_* */
 /* the frames' peak (full scale 2047) less the gain it was taken at: not an RSSI */
 static int g_ch0_att_db10;              /* CH0 AGC attenuation (0.1 dB), published by the hook; restores the meter */
 static int signal_db(int peak, int gain) {
+    const int att = __atomic_load_n(&g_ch0_att_db10, __ATOMIC_RELAXED);
 #if TG_TUNE_LAYOUT == 2
     /* N3: the frame's peak is the CP's mean envelope (out_mean_abs), not the 12-bit G3 frame peak. */
-    return n3_signal_dbm(peak, gain, g_ch0_att_db10);
+    return n3_signal_dbm(peak, gain, att);
 #else
-    return (int)lrint(20 * log10((peak < 1 ? 1 : peak) / 2047.0)) - gain - 30 + (g_ch0_att_db10 + (g_ch0_att_db10 >= 0 ? 5 : -5)) / 10;
+    return (int)lrint(20 * log10((peak < 1 ? 1 : peak) / 2047.0)) - gain - 30 + (att + (att >= 0 ? 5 : -5)) / 10;
 #endif
 }
 

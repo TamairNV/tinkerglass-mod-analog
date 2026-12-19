@@ -468,7 +468,7 @@ static void no_signal(const char *status, char *out, size_t n)
  * and fold an existing "All four" choice into "Two combined". */
 static void n3_fix_antennas_schema(void)
 {
-    char path[256], tmp[264];
+    char path[256];
     const char *cur = getenv("TG_CURRENT_DIR");
     if (!cur || !*cur) cur = "/data/tinkerglass/current";
     snprintf(path, sizeof path, "%s/%s", cur, TG_FILE_SETTINGS);
@@ -499,15 +499,7 @@ static void n3_fix_antennas_schema(void)
             if (!nl) break;
             line = nl + 1;
         }
-        if (changed && complete) {
-            snprintf(tmp, sizeof tmp, "%s.tmp", path);
-            FILE *w = fopen(tmp, "wb");
-            if (w) {
-                const int ok = fwrite(out, 1, o, w) == o;
-                if (fclose(w) == 0 && ok) { chmod(tmp, 0644); rename(tmp, path); }
-                else unlink(tmp);
-            }
-        }
+        if (changed && complete) files_replace(path, out, o);
     }
     snprintf(path, sizeof path, "%s/analog.conf", TG_PATH_CONFIG);
     const int lock = files_lock(path);      /* the service may be reading it at a UI restart */
@@ -525,13 +517,7 @@ static void n3_fix_antennas_schema(void)
             if (m && strlen(b) - sl + rl < sizeof b) {
                 memmove(m + rl, m + sl, strlen(m + sl) + 1);
                 memcpy(m, rep, rl);
-                snprintf(tmp, sizeof tmp, "%s.tmp", path);
-                FILE *w = fopen(tmp, "wb");
-                if (w) {
-                    const int ok = fwrite(b, 1, strlen(b), w) == strlen(b);
-                    if (fclose(w) == 0 && ok) { chmod(tmp, 0644); rename(tmp, path); }
-                    else unlink(tmp);
-                }
+                files_replace(path, b, strlen(b));
             }
         }
         close(lock);

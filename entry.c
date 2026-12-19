@@ -518,10 +518,10 @@ static void n3_fix_antennas_schema(void)
         fclose(f);
         b[n] = 0;
         char *m = fits ? strstr(b, "antennas=All four") : NULL;
-        if (m) {
-            static const char rep[] = "antennas=Two combined";
-            const size_t rl = sizeof rep - 1;
-            memmove(m + rl, m + 17, strlen(m + 17) + 1);
+        static const char rep[] = "antennas=Two combined";
+        const size_t rl = sizeof rep - 1, sl = 17;
+        if (m && strlen(b) - sl + rl < sizeof b) {
+            memmove(m + rl, m + sl, strlen(m + sl) + 1);
             memcpy(m, rep, rl);
             snprintf(tmp, sizeof tmp, "%s.tmp", path);
             FILE *w = fopen(tmp, "wb");

@@ -960,7 +960,6 @@ int main(int argc, char **argv) {
     struct sigaction sa = { .sa_handler = on_signal };
     sigaction(SIGINT, &sa, NULL); sigaction(SIGTERM, &sa, NULL); sigaction(SIGHUP, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
-    dvr_cleanup();
     if (argc == 3 && !strcmp(argv[1], "serve")) return service(TG_PATH_ANALOG_DIR, "/proc/self/exe", argv[2], &g_exit);
     if (argc == 3 && !strcmp(argv[1], "load")) return radio_load(argv[2], &g_exit) < 0 ? (radio_stock(1), 1) : 0;
     if (argc == 2 && !strcmp(argv[1], "stock")) return gfsk_back(), radio_stock(1) < 0;
@@ -997,6 +996,7 @@ int main(int argc, char **argv) {
     int rc = 1, scaling = 0, cleaning = 0, pacing = 0;
     pthread_t th, cl, pa;
     if (file && !(g_file = fopen(file, "rb"))) { perror(file); return 1; }
+    if (!file) dvr_cleanup();   /* a replay must not remove a live recording's spool */
     if (!file && radio_open() < 0) return 1;
     const int fast = !file && g_auto && !fixed_flags;
     if (fast) g_gain = GAIN_FAST_START;

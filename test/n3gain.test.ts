@@ -6,9 +6,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { linuxC } from "../../../host/testing.ts";
+import { hostC } from "../../../host/testing.ts";
 
-const { after, before, test } = linuxC;
+const { after, before, test } = hostC;
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)));
 const BIN = mkdtempSync(join(tmpdir(), "tg-n3gain-"));
 

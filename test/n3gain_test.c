@@ -62,6 +62,8 @@ int main(void)
     CHECK(!n3gain_is_full_template(prev, 1, 0x297cu));
 
     /* N3 signal meter (analog-n3 compute_rssi_dbm): CH1 table index, CH0 attenuation, clamps */
+    CHECK(n3_signal_dbm(405, -100, 0) == -30);
+    CHECK(n3_signal_dbm(405, 100, 0) == -59);
     CHECK(n3_signal_dbm(405, -19, 0) == -42);
     CHECK(n3_signal_dbm(405, -19, 200) == -22);
     CHECK(n3_signal_dbm(405, 0, 0) == -54);

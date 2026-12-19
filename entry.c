@@ -476,11 +476,13 @@ static void n3_fix_antennas_schema(void)
     if (f) {
         static char in[65536], out[65536];
         const size_t n = fread(in, 1, sizeof in - 1, f);
+        const int fits = n < sizeof in - 1 || fgetc(f) == EOF;
         fclose(f);
         in[n] = 0;
         size_t o = 0;
-        int changed = 0;
-        for (const char *line = in; *line && o + 128 < sizeof out;) {
+        int changed = 0, complete = fits;
+        for (const char *line = in; *line;) {
+            if (o + 128 >= sizeof out) { complete = 0; break; }
             const char *nl = strchr(line, '\n');
             const size_t len = nl ? (size_t)(nl - line) : strlen(line);
             if (len > 18 && !strncmp(line, "enum\tanalog\tantennas\t", 19)) {
@@ -496,7 +498,7 @@ static void n3_fix_antennas_schema(void)
             if (!nl) break;
             line = nl + 1;
         }
-        if (changed) {
+        if (changed && complete) {
             snprintf(tmp, sizeof tmp, "%s.tmp", path);
             FILE *w = fopen(tmp, "wb");
             if (w) {
@@ -511,9 +513,10 @@ static void n3_fix_antennas_schema(void)
     if (f) {
         static char b[8192];
         const size_t n = fread(b, 1, sizeof b - 1, f);
+        const int fits = n < sizeof b - 1 || fgetc(f) == EOF;
         fclose(f);
         b[n] = 0;
-        char *m = strstr(b, "antennas=All four");
+        char *m = fits ? strstr(b, "antennas=All four") : NULL;
         if (m) {
             static const char rep[] = "antennas=Two combined";
             const size_t rl = sizeof rep - 1;

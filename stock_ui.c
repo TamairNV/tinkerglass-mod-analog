@@ -44,12 +44,13 @@
 #include "stock_ui.h"
 #include "tg_request.h"
 #include "tg_sym.h"
+#include "sym_anchor.h"
 
 #define EXPORT __attribute__((visibility("default")))
 /* The children of dji_glasses have these preloaded too, so the real one is looked up at the first call */
 #define REAL(ret, fn, ...) \
     static ret (*real)(__VA_ARGS__); \
-    if (!real) real = (ret (*)(__VA_ARGS__))tg_sym_next(#fn, (const void *)fn)
+    if (!real) real = (ret (*)(__VA_ARGS__))tg_sym_next(#fn, TG_SYM_SELF)
 
 /* MxNotificationNotification */
 #define LINE_CAPTION 0x48        /* for the line */

@@ -42,6 +42,7 @@
 #include "stock_ui.h"
 #include "tg_analog_contract.h"
 #include "tg_sym.h"
+#include "sym_anchor.h"
 
 #if !TG_CAPS_RECORD
 /* Goggles N3 (contract caps.record = 0): DJI's recorder and its hooks are Goggles 3 only */
@@ -309,7 +310,7 @@ __attribute__((visibility("default")))
 void _ZN11GlassCoolie27handleRecordCaptureKeyEventEbh(void *self, _Bool long_press, unsigned char trigger)
 {
     static void (*real)(void *, _Bool, unsigned char);
-    if (!real) real = (void (*)(void *, _Bool, unsigned char))tg_sym_next("_ZN11GlassCoolie27handleRecordCaptureKeyEventEbh", (const void *)_ZN11GlassCoolie27handleRecordCaptureKeyEventEbh);
+    if (!real) real = (void (*)(void *, _Bool, unsigned char))tg_sym_next("_ZN11GlassCoolie27handleRecordCaptureKeyEventEbh", TG_SYM_SELF);
     if (!record_press(trigger, long_press) && real) real(self, long_press, trigger);
 }
 

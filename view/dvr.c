@@ -59,6 +59,8 @@ static struct { uint8_t *nv12; uint64_t t_us; } g_slot[SLOTS];
 static uint32_t g_wr, g_running, g_done;
 static int g_want, g_active, g_quit, g_err;
 static uint64_t g_start_us;
+static pthread_t g_thread;
+static int g_thread_started;
 static int g_ffd = -1;
 static pid_t g_pid = -1;
 static uint32_t g_nframes;
@@ -524,7 +526,8 @@ static void ensure_thread_locked(void)
     pthread_attr_setschedpolicy(&at, SCHED_FIFO);
     { struct sched_param sp = { .sched_priority = 5 }; pthread_attr_setschedparam(&at, &sp); }
     pthread_t th;
-    if (pthread_create(&th, &at, worker_run, NULL) == 0) pthread_detach(th);
+    /* joinable: dvr_shutdown joins it so a long clip's mux finishes before view exits */
+    if (pthread_create(&th, &at, worker_run, NULL) == 0) { g_thread = th; g_thread_started = 1; }
     pthread_attr_destroy(&at);
 }
 
@@ -564,16 +567,18 @@ void dvr_poll_command(void)
 
 void dvr_shutdown(void)
 {
-    /* the worker thread is detached; ask it to finish and give it time to stop/mux */
+    /* Ask the worker to finish; join it so stop/mux of a long clip completes before _exit. */
     pthread_mutex_lock(&mu);
-    const int was = g_active || g_want;
     g_quit = 1;
     g_want = 0;
     pthread_cond_broadcast(&cv);
+    const int started = g_thread_started;
     pthread_mutex_unlock(&mu);
-    if (was) {
-        for (int i = 0; i < 200 && __atomic_load_n(&g_active, __ATOMIC_ACQUIRE); i++) usleep(10000);
-        usleep(300000);
+    if (started) {
+        pthread_join(g_thread, NULL);
+        pthread_mutex_lock(&mu);
+        g_thread_started = 0;
+        pthread_mutex_unlock(&mu);
     }
 }
 

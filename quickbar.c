@@ -176,7 +176,7 @@ static void load_conf(state_t *s)
 
 static void load_status(state_t *s)
 {
-    char t[512];
+    char t[1024];
     s->has_status = tgc_read(g_status, t, sizeof t) >= 0 && !strncmp(t, "state=viewing", 13);
     if (!s->has_status) { s->link = s->video = 0; s->recording = 0; s->dvr_sec = 0; s->dvr_err = 0; return; }
     s->link = kv_int(t, "link", 0);

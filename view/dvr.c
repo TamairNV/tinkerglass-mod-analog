@@ -355,7 +355,7 @@ static int open_clip(char *path, size_t n)
         snprintf(path, n, "%s/Analog_%04u.mp4", g_dir, num);
         const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0664);
         if (fd >= 0) return fd;
-        if (errno == EACCES || errno == EROFS || errno == ENOSPC) break;
+        if (errno == EACCES || errno == EROFS || errno == ENOSPC || errno == ENOENT) break;
     }
     return -1;
 }

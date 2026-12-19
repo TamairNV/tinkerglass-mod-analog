@@ -243,6 +243,12 @@ static int media_start(int *err, char *errmsg, size_t n)
     if (!make_room(DVR_LOCAL, DVR_RESERVE + DVR_HEADROOM)) {
         *err = 2; snprintf(errmsg, n, "low space"); return -1;
     }
+    if (strcmp(g_dir, DVR_LOCAL) != 0 && !make_room(g_dir, DVR_RESERVE + DVR_HEADROOM)) {
+        /* the card has no room for a clip: save locally if it can hold one, else refuse */
+        if (fs_free_bytes(DVR_LOCAL) >= DVR_RESERVE + DVR_HEADROOM + 8ull * 1024u * 1024u)
+            snprintf(g_dir, sizeof g_dir, "%s", DVR_LOCAL);
+        else { *err = 2; snprintf(errmsg, n, "low space"); return -1; }
+    }
     unlink(g_fifo);
     unlink(g_h264);
     if (mkfifo(g_fifo, 0666) != 0) { *err = 1; snprintf(errmsg, n, "mkfifo"); return -1; }
@@ -487,13 +493,18 @@ static void *worker_run(void *arg)
                 /* Stop with room left to mux the clip instead of running the partition out. */
                 unsigned long long need = DVR_RESERVE + DVR_HEADROOM;
                 const int same = same_fs(g_dir, DVR_LOCAL);
-                if (same) need += file_size(g_h264);
-                if (fs_free_bytes(DVR_LOCAL) < need) {
-                    if (same) make_room(g_dir, need);
-                    if (fs_free_bytes(DVR_LOCAL) < need) {
-                        pthread_mutex_lock(&mu); g_want = 0; g_err = 2; pthread_mutex_unlock(&mu);
-                        break;
-                    }
+                const unsigned long long spool = file_size(g_h264);
+                if (same) need += spool;
+                int low = fs_free_bytes(DVR_LOCAL) < need;
+                if (low && same) { make_room(g_dir, need); low = fs_free_bytes(DVR_LOCAL) < need; }
+                if (!same) {
+                    /* the target filesystem must also hold the finished clip plus the reserve */
+                    unsigned long long tneed = spool + DVR_RESERVE;
+                    if (fs_free_bytes(g_dir) < tneed) { make_room(g_dir, tneed); low = low || fs_free_bytes(g_dir) < tneed; }
+                }
+                if (low) {
+                    pthread_mutex_lock(&mu); g_want = 0; g_err = 2; pthread_mutex_unlock(&mu);
+                    break;
                 }
             }
         }

@@ -328,7 +328,8 @@ static int media_write(const uint8_t *nv12)
 
 static int mp4_read_cb(void *ctx, dvr_u8 *buf, dvr_u32 len)
 {
-    const ssize_t r = read(*(int *)ctx, buf, len);
+    ssize_t r;
+    do r = read(*(int *)ctx, buf, len); while (r < 0 && errno == EINTR);
     return r > 0 ? (int)r : 0;
 }
 
@@ -338,6 +339,7 @@ static int mp4_write_cb(void *ctx, const dvr_u8 *buf, dvr_u32 len)
     dvr_u32 off = 0;
     while (off < len) {
         const ssize_t r = write(fd, buf + off, len - off);
+        if (r < 0 && errno == EINTR) continue;
         if (r <= 0) return -1;
         off += (dvr_u32)r;
     }

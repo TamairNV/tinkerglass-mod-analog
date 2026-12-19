@@ -17,8 +17,10 @@
 #endif
 #include "dvr.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <poll.h>
 #include <signal.h>
@@ -29,6 +31,7 @@
 #include <sys/file.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -44,6 +47,11 @@
 #define SLOTS_HDR_REMOVE 0
 #define SLOTS        3
 #define MAX_FRAMES   36000u
+/* Never fill /data (or the card): keep this much free on every filesystem a clip touches, and stop or
+ * rotate before the encoder or the MP4 mux hits ENOSPC. The mux writes the MP4 beside the H.264 spool
+ * when both share a filesystem, so the spool's own size is reserved too. */
+#define DVR_RESERVE  (24ull * 1024u * 1024u)
+#define DVR_HEADROOM (4ull * 1024u * 1024u)
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  cv = PTHREAD_COND_INITIALIZER;
@@ -54,7 +62,7 @@ static uint64_t g_start_us;
 static int g_ffd = -1;
 static pid_t g_pid = -1;
 static uint32_t g_nframes;
-static char g_out[256];
+static char g_out[300];
 /* Working files: FIFO/config/log must stay on a local filesystem (FIFO cannot live on exFAT); the
  * H.264 spool and finished MP4 clips go to the SD card when the service's SELinux context can write
  * there (15 GB free vs ~30 MB on /data), falling back to the data dir otherwise. */
@@ -95,6 +103,53 @@ static void pick_dir(void)
     snprintf(g_h264, sizeof g_h264, "%s/hw_live.h264", DVR_LOCAL);
     snprintf(g_cfg, sizeof g_cfg, "%s/hw_venc.json", DVR_LOCAL);
     snprintf(g_log, sizeof g_log, "%s/hw_venc.log", DVR_LOCAL);
+}
+
+static unsigned long long fs_free_bytes(const char *path)
+{
+    struct statvfs st;
+    if (statvfs(path, &st) != 0) return ULLONG_MAX;     /* unknown: do not refuse recording */
+    return (unsigned long long)st.f_bavail * (unsigned long long)st.f_frsize;
+}
+
+static int same_fs(const char *a, const char *b)
+{
+    struct stat sa, sb;
+    return stat(a, &sa) == 0 && stat(b, &sb) == 0 && sa.st_dev == sb.st_dev;
+}
+
+static unsigned long long file_size(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && st.st_size > 0 ? (unsigned long long)st.st_size : 0ull;
+}
+
+/* Delete the oldest finished Analog_NNNN.mp4 clips in dir until need bytes are free there or none are
+ * left. Only our own finished clips; returns whether the space target was reached. */
+static int make_room(const char *dir, unsigned long long need)
+{
+    for (int k = 0; k < 256 && fs_free_bytes(dir) < need; k++) {
+        DIR *d = opendir(dir);
+        if (!d) break;
+        char path[320], oldest[320] = "";
+        struct stat st, best = { 0 };
+        int have = 0;
+        for (struct dirent *e; (e = readdir(d)); ) {
+            const char *n = e->d_name;
+            const size_t l = strlen(n);
+            if (strncmp(n, "Analog_", 7) || l < 11 || strcmp(n + l - 4, ".mp4")) continue;
+            snprintf(path, sizeof path, "%s/%s", dir, n);
+            if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+            if (!have || st.st_mtime < best.st_mtime || (st.st_mtime == best.st_mtime && strcmp(path, oldest) < 0)) {
+                best = st;
+                snprintf(oldest, sizeof oldest, "%s", path);
+                have = 1;
+            }
+        }
+        closedir(d);
+        if (!have || unlink(oldest) != 0) break;
+    }
+    return fs_free_bytes(dir) >= need;
 }
 
 /* Timing and drop counters for the status line (relaxed atomics: diagnostics only) */
@@ -180,6 +235,9 @@ static int media_start(int *err, char *errmsg, size_t n)
 {
     pick_dir();
     mkdir(DVR_LOCAL, 0775);
+    if (!make_room(DVR_LOCAL, DVR_RESERVE + DVR_HEADROOM)) {
+        *err = 2; snprintf(errmsg, n, "low space"); return -1;
+    }
     unlink(g_fifo);
     unlink(g_h264);
     if (mkfifo(g_fifo, 0666) != 0) { *err = 1; snprintf(errmsg, n, "mkfifo"); return -1; }
@@ -311,7 +369,17 @@ static void media_stop(int *err, char *errmsg, size_t en)
     if (fps > 60u) fps = 60u;
     if (nf == 0u) { unlink(g_h264); *err = 1; snprintf(errmsg, en, "no frames"); return; }
     const int ifd = open(g_h264, O_RDONLY);
-    if (ifd < 0) { *err = 1; snprintf(errmsg, en, "no h264 output"); return; }
+    if (ifd < 0) { unlink(g_h264); *err = 1; snprintf(errmsg, en, "no h264 output"); return; }
+    /* The MP4 is written next to the spool on the target filesystem: keep the reserve free there too,
+     * rotating old clips first, and never leave a big spool behind when the mux cannot run. */
+    const unsigned long long need = file_size(g_h264) + DVR_RESERVE;
+    if (!make_room(g_dir, need)) {
+        close(ifd);
+        unlink(g_h264);
+        *err = 2;
+        snprintf(errmsg, en, "low space for mp4");
+        return;
+    }
     char path[260];
     const int ofd = open_clip(path, sizeof path);
     if (ofd < 0) { close(ifd); unlink(g_h264); *err = 1; snprintf(errmsg, en, "cannot create mp4"); return; }
@@ -327,6 +395,7 @@ static void media_stop(int *err, char *errmsg, size_t en)
         snprintf(g_out, sizeof g_out, "%s", path);
     } else {
         unlink(path);
+        unlink(g_h264);       /* a failed mux must not leave the spool filling the partition */
         *err = 1;
         snprintf(errmsg, en, "mp4 mux failed");
     }
@@ -401,6 +470,19 @@ static void *worker_run(void *arg)
             g_done++;
             pthread_mutex_unlock(&mu);
             if (g_nframes >= MAX_FRAMES) { pthread_mutex_lock(&mu); g_want = 0; pthread_mutex_unlock(&mu); break; }
+            if ((g_nframes % 30u) == 0u) {
+                /* Stop with room left to mux the clip instead of running the partition out. */
+                unsigned long long need = DVR_RESERVE + DVR_HEADROOM;
+                const int same = same_fs(g_dir, DVR_LOCAL);
+                if (same) need += file_size(g_h264);
+                if (fs_free_bytes(DVR_LOCAL) < need) {
+                    if (same) make_room(g_dir, need);
+                    if (fs_free_bytes(DVR_LOCAL) < need) {
+                        pthread_mutex_lock(&mu); g_want = 0; g_err = 2; pthread_mutex_unlock(&mu);
+                        break;
+                    }
+                }
+            }
         }
         pthread_mutex_lock(&mu);
         g_running = g_done = g_wr;
@@ -432,15 +514,13 @@ static void ensure_thread_locked(void)
             }
         }
     }
-    /* Keep the DVR worker and the encoder it forks off the real-time scheduler. A FIFO worker made the
-     * encoder child (and its HAL threads) inherit RT priority; with the viewer's own FIFO threads that
-     * could leave all four cores to RT work and starve ADB/USB/kernel threads. Normal policy with a small
-     * CFS weight boost lets it keep up without ever starving the system. */
+    /* Keep the encoder child off the real-time scheduler. A FIFO worker made the encoder child (and its
+     * HAL threads) inherit RT priority; with the viewer's own FIFO threads that could leave all four cores
+     * to RT work and starve ADB/USB/kernel threads. The worker itself runs at FIFO 5 (one mostly-blocked RT
+     * thread) so the encoder is fed on time; the child explicitly resets to SCHED_OTHER before exec. */
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setinheritsched(&at, PTHREAD_EXPLICIT_SCHED);
-    /* The worker itself may run at the viewer's FIFO level so the encoder is fed on time; the forked
-     * encoder explicitly resets to SCHED_OTHER before exec, so only this one mostly-blocked RT thread is added. */
     pthread_attr_setschedpolicy(&at, SCHED_FIFO);
     { struct sched_param sp = { .sched_priority = 5 }; pthread_attr_setschedparam(&at, &sp); }
     pthread_t th;

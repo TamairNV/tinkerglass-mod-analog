@@ -35,6 +35,7 @@
 #include "mrc4.h"
 #include "iqlp.h"
 #include "gain.h"
+#include "../hook/n3gain.h"
 #include "gfsk.h"
 #include "headband.h"
 #include "hud.h"
@@ -514,7 +515,20 @@ static uint32_t g_flags;                /* the stream's, IQP_F_* */
 /* the frames' peak (full scale 2047) less the gain it was taken at: not an RSSI */
 static int g_ch0_att_db10;              /* CH0 AGC attenuation (0.1 dB), published by the hook; restores the meter */
 static int signal_db(int peak, int gain) {
+#if TG_TUNE_LAYOUT == 2
+    /* N3: the frame's peak is the CP's mean envelope (out_mean_abs, full scale unbounded), not the 12-bit
+     * frame peak of the G3 paths. analog-n3's compute_rssi_dbm calibration applies: -112 + 20log10(pk*6+1) -10
+     * plus CH1 (index relative to stock 12; -5 dB above it) and CH0 AGC attenuation. */
+    const int idx = (int)n3gain_index_for_db(gain);
+    const int ch1 = idx >= 13 ? -5 : (12 - idx) * 2;
+    int dbm = -112 + (int)lrint(20.0 * log10((double)(peak < 1 ? 1 : peak) * 6.0 + 1.0)) - 10 + ch1
+              + (g_ch0_att_db10 + (g_ch0_att_db10 >= 0 ? 5 : -5)) / 10;
+    if (dbm < -115) dbm = -115;
+    if (dbm > -20) dbm = -20;
+    return dbm;
+#else
     return (int)lrint(20 * log10((peak < 1 ? 1 : peak) / 2047.0)) - gain - 30 + (g_ch0_att_db10 + (g_ch0_att_db10 >= 0 ? 5 : -5)) / 10;
+#endif
 }
 
 /* A frame's four antenna powers, for radio.log and the HUD; `frames` in about 70 ms */

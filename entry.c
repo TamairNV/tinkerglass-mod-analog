@@ -510,27 +510,31 @@ static void n3_fix_antennas_schema(void)
         }
     }
     snprintf(path, sizeof path, "%s/analog.conf", TG_PATH_CONFIG);
-    f = fopen(path, "rb");
-    if (f) {
-        static char b[8192];
-        const size_t n = fread(b, 1, sizeof b - 1, f);
-        const int fits = n < sizeof b - 1 || fgetc(f) == EOF;
-        fclose(f);
-        b[n] = 0;
-        char *m = fits ? strstr(b, "antennas=All four") : NULL;
-        static const char rep[] = "antennas=Two combined";
-        const size_t rl = sizeof rep - 1, sl = 17;
-        if (m && strlen(b) - sl + rl < sizeof b) {
-            memmove(m + rl, m + sl, strlen(m + sl) + 1);
-            memcpy(m, rep, rl);
-            snprintf(tmp, sizeof tmp, "%s.tmp", path);
-            FILE *w = fopen(tmp, "wb");
-            if (w) {
-                const int ok = fwrite(b, 1, strlen(b), w) == strlen(b);
-                if (fclose(w) == 0 && ok) { chmod(tmp, 0644); rename(tmp, path); }
-                else unlink(tmp);
+    const int lock = files_lock(path);      /* the service may be reading it at a UI restart */
+    if (lock >= 0) {
+        f = fopen(path, "rb");
+        if (f) {
+            static char b[8192];
+            const size_t n = fread(b, 1, sizeof b - 1, f);
+            const int fits = n < sizeof b - 1 || fgetc(f) == EOF;
+            fclose(f);
+            b[n] = 0;
+            char *m = fits ? strstr(b, "antennas=All four") : NULL;
+            static const char rep[] = "antennas=Two combined";
+            const size_t rl = sizeof rep - 1, sl = 17;
+            if (m && strlen(b) - sl + rl < sizeof b) {
+                memmove(m + rl, m + sl, strlen(m + sl) + 1);
+                memcpy(m, rep, rl);
+                snprintf(tmp, sizeof tmp, "%s.tmp", path);
+                FILE *w = fopen(tmp, "wb");
+                if (w) {
+                    const int ok = fwrite(b, 1, strlen(b), w) == strlen(b);
+                    if (fclose(w) == 0 && ok) { chmod(tmp, 0644); rename(tmp, path); }
+                    else unlink(tmp);
+                }
             }
         }
+        close(lock);
     }
 }
 

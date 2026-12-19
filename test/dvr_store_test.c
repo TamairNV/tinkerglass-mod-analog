@@ -11,6 +11,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#define DVR_LOCAL "."
+#define DVR_CMD "record.cmd"
 #include "../view/dvr.c"
 
 static int fails;
@@ -101,6 +103,28 @@ int main(void)
     unlink(out);
     snprintf(p, sizeof p, "%s/Analog_0001.mp4", dir);
     unlink(p);
+    /* live view startup cleanup: stale spool, FIFO, record command go; user files stay */
+    {
+        char cwd[512];
+        CHECK(getcwd(cwd, sizeof cwd) != NULL, "getcwd");
+        touch(dir, "hw_live.h264", 1, 10);
+        touch(dir, "hw_fifo.nv12", 1, 10);
+        touch(dir, "record.cmd", 1, 10);
+        touch(dir, "keep.txt", 1, 10);
+        CHECK(chdir(dir) == 0, "chdir");
+        dvr_cleanup();
+        CHECK(chdir(cwd) == 0, "chdir back");
+        const char *gone[] = { "hw_live.h264", "hw_fifo.nv12", "record.cmd" };
+        for (unsigned i = 0; i < 3; i++) {
+            snprintf(p, sizeof p, "%s/%s", dir, gone[i]);
+            CHECK(access(p, F_OK) != 0, "stale DVR file removed");
+        }
+        snprintf(p, sizeof p, "%s/keep.txt", dir);
+        CHECK(access(p, F_OK) == 0, "unrelated file kept");
+        unlink(p);
+        snprintf(p, sizeof p, "%s/files.lock", dir);
+        unlink(p);
+    }
     rmdir(dir);
     printf(fails ? "FAILED\n" : "dvr store tests passed\n");
     return fails != 0;

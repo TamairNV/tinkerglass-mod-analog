@@ -43,8 +43,12 @@
 #include "tg_contract.h"
 #include "tg_analog_contract.h"
 
+#ifndef DVR_LOCAL
 #define DVR_LOCAL    TG_PATH_ANALOG_DIR "/dvr"
+#endif
+#ifndef DVR_CMD
 #define DVR_CMD      TG_PATH_ANALOG_DIR "/record.cmd"
+#endif
 #define VENC_BIN     "/system/bin/e3t_venc_test"
 #define SLOTS_HDR_REMOVE 0
 #define SLOTS        3

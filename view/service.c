@@ -35,7 +35,11 @@
 #define SERVICE_SETTINGS TG_PATH_CONFIG "/" SETTINGS_FILE
 #endif
 #define POLL_MS     SERVICE_MS(100)
+#if TG_TUNE_LAYOUT == 2
+#define QUIT_MS     SERVICE_MS(5000)    /* N3: give DVR stop/mux time before killing the view */
+#else
 #define QUIT_MS     SERVICE_MS(900)     /* for a child to stop by itself; tgd gives us 3 s in all */
+#endif
 #define STALE_MS    SERVICE_MS(6000)    /* the picture writes its status every 3 s at least */
 #define STEADY_MS   SERVICE_MS(30000)   /* ran this long: earlier failures don't count */
 #define MAX_FAILS   4

@@ -36,6 +36,26 @@ static void curves(void) {
     assert(row.y[1] == 71 && row.cb[0] == 55);
 }
 
+/* Black level and midtones: both ends stay, black moves down to 16, the middle greys move the way asked */
+static void levels(void) {
+    for (int black = 0; black <= 32; black += 2)
+        for (int mid = -20; mid <= 20; mid += 5) {
+            fm_cvbs_colour(&d, &(cvbs_colour_t){.black=black, .midtones=mid});
+            assert(d.tone[16] == 16 && d.tone[235] == 235 && d.tone[16 + black] == 16);
+            for (int i = 17; i <= 255; i++) assert(d.tone[i] >= d.tone[i-1]);
+            assert(!(black || mid) == !d.tone_active);
+        }
+    fm_cvbs_colour(&d, &(cvbs_colour_t){.midtones=-15});
+    assert(d.tone[125] < 115 && d.tone[200] < 200 && d.tone[200] > 190);
+    fm_cvbs_colour(&d, &(cvbs_colour_t){.midtones=15});
+    assert(d.tone[125] > 135);
+    /* the measured milky DVR picture: black at 30 becomes 16, the overcast sky at 170 comes down a little */
+    fm_cvbs_colour(&d, &(cvbs_colour_t){.black=14, .midtones=-15});
+    assert(d.tone[30] == 16 && d.tone[170] >= 150 && d.tone[170] <= 162 && d.tone[235] == 235);
+    fm_cvbs_colour(&d, &neutral);
+    assert(!d.tone_active);
+}
+
 static int index_at(int si, int x) {
     return d.pc_base[si][x/8] + d.pc_idx[si][x/8][2*(x%8)] / 2;
 }
@@ -83,6 +103,7 @@ static void filters(void) {
 int main(void) {
     fm_cvbs_init(&d, 15360000, 1);
     curves();
+    levels();
     alignment();
     filters();
     puts("colour controls: ok");

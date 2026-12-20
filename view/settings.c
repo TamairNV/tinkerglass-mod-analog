@@ -71,6 +71,8 @@ void settings_read(const char *path, analog_settings_t *s) {
         if (!strcmp(line, "contrast")) s->colour.contrast = number(v, 80, 120, 100) - 100;
         if (!strcmp(line, "shadows")) s->colour.shadows = number(v, -16, 16, 0);
         if (!strcmp(line, "highlights")) s->colour.highlights = number(v, -16, 16, 0);
+        if (!strcmp(line, "black_level")) s->colour.black = number(v, 0, 32, 0);
+        if (!strcmp(line, "midtones")) s->colour.midtones = number(v, -20, 20, 0);
         if (!strcmp(line, "colour_shift")) s->colour.shift = number(v, -4, 4, 0);
         if (!strcmp(line, "sync_flywheel")) s->flywheel = on(v, 1);
         if (!strcmp(line, "hold_lost_lines")) s->hold_lost = on(v, 1);

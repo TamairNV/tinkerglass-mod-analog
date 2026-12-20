@@ -64,6 +64,11 @@ int main(void) {
     CHECK(s.colour.shadows == 8 && s.colour.highlights == -4 && s.colour.shift == -2);
     s = from("saturation=oops\ncontrast=130\ncolour_shift=-5\nshadows=12x\nhighlights=17\n");
     CHECK(!s.colour.saturation && !s.colour.contrast && !s.colour.shift && !s.colour.shadows && !s.colour.highlights);
+    CHECK(!s.colour.black && !s.colour.midtones);
+    s = from("black_level=14\nmidtones=-15\n");
+    CHECK(s.colour.black == 14 && s.colour.midtones == -15);
+    s = from("black_level=40\nmidtones=-25\n");
+    CHECK(!s.colour.black && !s.colour.midtones);
     s = from("cp_offload=0\n");
     CHECK(s.cp_offload == 0);
     s = from("record_fields=1\nbandwidth=20 MHz\nclick_filter=Off\ntemporal_filter=0\n");

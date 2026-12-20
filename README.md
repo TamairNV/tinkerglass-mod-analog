@@ -71,6 +71,8 @@ In More > tinkerglass > Mods > Analog FPV (or `tg config analog key=value`):
 | `saturation` | 100 | Colour strength, 0–150%. Zero gives monochrome. |
 | `contrast` | 100 | Contrast around mid-grey, 80–120%. High values can clip detail. |
 | `shadows`, `highlights` | 0 | Adjust dark and bright detail separately, −16 to +16 video levels. Zero retains the existing N3 highlight curve. |
+| `black_level` | 0 | Pull a greyish black down to true black, 0 to 32 video levels. FPV cameras' black often sits 10–15 levels above it, which gives a milky, washed-out picture. |
+| `midtones` | 0% | Darken (negative) or brighten the middle greys, −20% to +20%, keeping black and white. Negative tames a too-white picture. |
 | `colour_shift` | 0 | **Colour alignment** moves colour horizontally by −4 to +4 source pixels. On a sharp coloured edge, move left (negative) if colour sits too far right. Leave at zero for an aligned camera. |
 | `click_filter` | Phase impulses | White and black dots of a weak signal. `Single samples`: a sample of frequency far outside both neighbours is replaced by their mean. `Phase impulses`: a sample of phase thrown off and back goes midway (about 2.5 dB better on recordings, see [FM-CLICKS.md](FM-CLICKS.md)). `Off`. A `1` or `0` saved before these choices counts as the default. Applies at once. |
 | `channel_filter` | on | All four antennas: a 6 MHz low-pass on the combined signal before its phase is taken. Applies at once. |

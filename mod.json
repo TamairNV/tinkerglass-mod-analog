@@ -207,6 +207,27 @@
       "live": true,
       "help": "Lift or darken bright detail. Zero keeps the existing highlight curve."
     },
+    "black_level": {
+      "type": "int",
+      "label": "Black level",
+      "default": 0,
+      "min": 0,
+      "max": 32,
+      "step": 2,
+      "live": true,
+      "help": "Turn a greyish, milky black into true black. Raise it until the darkest parts look black, not grey; too far and shadow detail goes. Zero keeps the original."
+    },
+    "midtones": {
+      "type": "int",
+      "label": "Midtones",
+      "default": 0,
+      "min": -20,
+      "max": 20,
+      "step": 5,
+      "unit": "%",
+      "live": true,
+      "help": "Darken (negative) or brighten the middle greys without moving black or white. Negative tames a washed-out, too-white picture."
+    },
     "colour_shift": {
       "type": "int",
       "label": "Colour alignment",

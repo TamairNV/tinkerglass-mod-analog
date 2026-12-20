@@ -968,8 +968,9 @@ void fm_cvbs_colour(fm_cvbs_demod_t *d, const cvbs_colour_t *colour)
             chroma_indices(d, si, step, &d->px_simd[si]);
         }
     if (old.saturation == colour->saturation && old.contrast == colour->contrast &&
-        old.shadows == colour->shadows && old.highlights == colour->highlights) return;
-    d->tone_active = colour->contrast || colour->shadows || colour->highlights;
+        old.shadows == colour->shadows && old.highlights == colour->highlights &&
+        old.black == colour->black && old.midtones == colour->midtones) return;
+    d->tone_active = colour->contrast || colour->shadows || colour->highlights || colour->black || colour->midtones;
     /* Two triangular adjustments peak at quarter and three-quarter grey.
      * Both fade to zero at black, mid-grey and white, and stay zero beyond them. On the N3 the
      * highlight knee puts 100-110 IRE at 240-255: keep that headroom rather than clip it at 235. */
@@ -978,12 +979,21 @@ void fm_cvbs_colour(fm_cvbs_demod_t *d, const cvbs_colour_t *colour)
 #else
     const int top = 235;
 #endif
+    /* Black level and midtones first: the FPV cameras' black sits some levels above blanking, and their picture is
+     * a milky 30-210 of 16-235 (measured on N3 DVRs). [16 + black, 235] is stretched to [16, 235] and bent by a power
+     * curve that leaves both ends where they are; above 235 it goes on in a straight line. */
+    const double b0 = 16 + colour->black, gamma = 1.0 - colour->midtones / 100.0;
     for (int i = 0; i < 256; i++) {
-        const double x = (i - 16) / 219.0;
+        double v = i;
+        if (colour->black || colour->midtones) {
+            const double t = (i - b0) / (235.0 - b0);
+            v = t <= 0 ? 16 : t < 1 ? 16 + 219.0 * __builtin_pow(t, gamma) : 16 + 219.0 * t;
+        }
+        const double x = (v - 16) / 219.0;
         double w = 1.0 - __builtin_fabs(4.0*x - (x < 0.5 ? 1.0 : 3.0));
         if (w < 0) w = 0;
         const int lift = x < 0.5 ? colour->shadows : colour->highlights;
-        const int y = rnd_d(i + (i - 125.5) * colour->contrast / 100.0 + w * lift);
+        const int y = rnd_d(v + (v - 125.5) * colour->contrast / 100.0 + w * lift);
         const int c = rnd_d(i + (i - 128) * colour->saturation / 100.0);
         d->tone[i] = (uint8_t)(y < 16 ? 16 : y > top ? top : y);
         d->saturation[i] = (uint8_t)(c < 16 ? 16 : c > 240 ? 240 : c);
